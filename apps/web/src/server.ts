@@ -4,6 +4,7 @@ import { paraglideMiddleware } from "./paraglide/server.js";
 import { brand } from "./brands";
 import { getAuth } from "./lib/auth.server";
 import { buildCsp } from "./lib/csp";
+import { withCookieMove } from "./lib/cookie-move";
 import { claimAnon, myProgress, syncDay } from "./lib/progress.server";
 
 const LOGO_KEY_PATTERN = /^\/api\/logos\/([^/]+)$/;
@@ -113,7 +114,7 @@ const server = {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
-    return withSecurityHeaders(await route(request));
+    return withSecurityHeaders(await withCookieMove(request, route));
   },
 };
 

@@ -1,10 +1,10 @@
 // src/lib/physicsLogoPile.ts
 import Matter from "matter-js";
+import { MOBILE_BREAKPOINT } from "./pileLimit";
 
 const WALL_THICKNESS = 60;
 const BODY_SIZE_MIN = 64;
 const BODY_SIZE_MAX = 104;
-const MOBILE_BREAKPOINT = 640;
 const BODY_SIZE_MIN_MOBILE = 36;
 const BODY_SIZE_MAX_MOBILE = 60;
 const RESIZE_DEBOUNCE_MS = 150;
@@ -333,6 +333,9 @@ export function createLogoPileSimulation(
 
     prepared.forEach(({ key, el, bodyWidth, bodyHeight, x, y }, i) => {
       const timer = setTimeout(() => {
+        // The limit may have evicted this logo before its turn came.
+        if (getElement(key) !== el) return;
+
         const body = createPileBody(x, y, bodyWidth, bodyHeight);
 
         if (!reducedMotion) {

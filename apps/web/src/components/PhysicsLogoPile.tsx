@@ -6,6 +6,7 @@ import type { Logo } from "@slogodle/logos";
 import { brand } from "../brands";
 import { createLogoPileSimulation } from "../lib/physicsLogoPile";
 import type { LogoPileSimulation } from "../lib/physicsLogoPile";
+import { pileLimit } from "../lib/pileLimit";
 import { createTiltGravity } from "../lib/tiltGravity";
 import { getStickerIconSrc } from "../lib/stickerIcons";
 import styles from "./PhysicsLogoPile.module.css";
@@ -54,20 +55,24 @@ export function PhysicsLogoPile({
   const imgRefs = useRef(new Map<string, HTMLImageElement>());
   const simRef = useRef<LogoPileSimulation | null>(null);
   const launchBatchRef = useRef(0);
-  const [launchSlots, setLaunchSlots] = useState<PileSlot[]>([]);
 
   // Snapshot of everything already found as of page load (across all days). Taken
   // once so a win during this session is only ever added via launchWin, never here.
+  // On small screens only the most recent ones are kept.
   const [initialSlots] = useState<PileSlot[]>(() =>
-    foundLogos.flatMap((entry) =>
-      Array.from({ length: entry.count }, (_, i) => ({
-        aspect: entry.logo.aspect,
-        icon: entry.logo.icon,
-        name: entry.logo.name,
-        slotKey: `found-${entry.dayIndex}#${i}`,
-      })),
-    ),
+    foundLogos
+      .flatMap((entry) =>
+        Array.from({ length: entry.count }, (_, i) => ({
+          aspect: entry.logo.aspect,
+          icon: entry.logo.icon,
+          name: entry.logo.name,
+          slotKey: `found-${entry.dayIndex}#${i}`,
+        })),
+      )
+      .slice(-pileLimit(window.innerWidth, window.innerHeight)),
   );
+  const [slots, setSlots] = useState(initialSlots);
+  const slotsRef = useRef(initialSlots);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -106,13 +111,28 @@ export function PhysicsLogoPile({
     };
   }, [initialSlots]);
 
+  // Mounts the new logos and flings them in, evicting the oldest ones past the limit.
+  function launch(sim: LogoPileSimulation, newSlots: PileSlot[]) {
+    const side: "left" | "right" = Math.random() < 0.5 ? "left" : "right";
+    const next = [...slotsRef.current, ...newSlots].slice(
+      -pileLimit(window.innerWidth, window.innerHeight),
+    );
+    slotsRef.current = next;
+    sim.removeAllExcept(next.map((s) => s.slotKey));
+    // Elements must be mounted before the simulation can grab them.
+    flushSync(() => setSlots(next));
+    sim.launchFromSide(
+      newSlots.map((s) => ({ key: s.slotKey, aspect: s.aspect })),
+      side,
+    );
+  }
+
   useImperativeHandle(
     ref,
     () => ({
       addRandomLogos(count) {
         const sim = simRef.current;
         if (!sim || bank.length === 0) return;
-        const side: "left" | "right" = Math.random() < 0.5 ? "left" : "right";
         const batchId = launchBatchRef.current++;
         const newSlots: PileSlot[] = Array.from({ length: count }, (_, i) => {
           const random = bank[Math.floor(Math.random() * bank.length)];
@@ -123,16 +143,11 @@ export function PhysicsLogoPile({
             aspect: random.aspect,
           };
         });
-        flushSync(() => setLaunchSlots((prev) => [...prev, ...newSlots]));
-        sim.launchFromSide(
-          newSlots.map((s) => ({ key: s.slotKey, aspect: s.aspect })),
-          side,
-        );
+        launch(sim, newSlots);
       },
       launchWin(count) {
         const sim = simRef.current;
         if (!sim) return;
-        const side: "left" | "right" = Math.random() < 0.5 ? "left" : "right";
         const batchId = launchBatchRef.current++;
         const newSlots: PileSlot[] = Array.from({ length: count }, (_, i) => ({
           slotKey: `win-${batchId}-${i}`,
@@ -140,26 +155,25 @@ export function PhysicsLogoPile({
           icon: logo.icon,
           aspect: logo.aspect,
         }));
-        // Elements must be mounted before the simulation can grab them.
-        flushSync(() => setLaunchSlots((prev) => [...prev, ...newSlots]));
-        sim.launchFromSide(
-          newSlots.map((s) => ({ key: s.slotKey, aspect: s.aspect })),
-          side,
-        );
+        launch(sim, newSlots);
       },
       resetToFound() {
         const sim = simRef.current;
         if (!sim) return;
-        sim.removeAllExcept(initialSlots.map((s) => s.slotKey));
-        setLaunchSlots([]);
+        const next = slotsRef.current.filter((s) =>
+          s.slotKey.startsWith("found-"),
+        );
+        slotsRef.current = next;
+        sim.removeAllExcept(next.map((s) => s.slotKey));
+        setSlots(next);
       },
     }),
-    [logo, initialSlots, bank],
+    [logo, bank],
   );
 
   return (
     <div className={styles.physicsPile} ref={containerRef} aria-hidden="true">
-      {[...initialSlots, ...launchSlots].map((slot) => (
+      {slots.map((slot) => (
         <div
           key={slot.slotKey}
           ref={(el) => {

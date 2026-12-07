@@ -84,4 +84,23 @@ describe("PhysicsLogoPile", () => {
       expect(mocks.getStickerIconSrc).not.toHaveBeenCalled();
     },
   );
+
+  it("caps the logos on a small screen", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    vi.stubGlobal("innerHeight", 844);
+    const { PhysicsLogoPile } = await import("../PhysicsLogoPile");
+
+    const view = await act(() =>
+      render(
+        <PhysicsLogoPile
+          bank={[logo]}
+          foundLogos={[{ count: 40, dayIndex: 0, logo }]}
+          logo={logo}
+        />,
+      ),
+    );
+
+    expect(view.container.querySelectorAll("img")).toHaveLength(23);
+    vi.unstubAllGlobals();
+  });
 });

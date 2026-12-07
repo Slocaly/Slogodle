@@ -6,7 +6,7 @@ import type { Logo } from "@slogodle/logos";
 import { brand } from "../brands";
 import { createLogoPileSimulation } from "../lib/physicsLogoPile";
 import type { LogoPileSimulation } from "../lib/physicsLogoPile";
-import { pileLimit } from "../lib/pileLimit";
+import { pickRandom, pileLimit } from "../lib/pileLimit";
 import { createTiltGravity } from "../lib/tiltGravity";
 import { getStickerIconSrc } from "../lib/stickerIcons";
 import styles from "./PhysicsLogoPile.module.css";
@@ -58,18 +58,19 @@ export function PhysicsLogoPile({
 
   // Snapshot of everything already found as of page load (across all days). Taken
   // once so a win during this session is only ever added via launchWin, never here.
-  // On small screens only the most recent ones are kept.
+  // On small screens a random selection of them is kept.
   const [initialSlots] = useState<PileSlot[]>(() =>
-    foundLogos
-      .flatMap((entry) =>
+    pickRandom(
+      foundLogos.flatMap((entry) =>
         Array.from({ length: entry.count }, (_, i) => ({
           aspect: entry.logo.aspect,
           icon: entry.logo.icon,
           name: entry.logo.name,
           slotKey: `found-${entry.dayIndex}#${i}`,
         })),
-      )
-      .slice(-pileLimit(window.innerWidth, window.innerHeight)),
+      ),
+      pileLimit(window.innerWidth, window.innerHeight),
+    ),
   );
   const [slots, setSlots] = useState(initialSlots);
   const slotsRef = useRef(initialSlots);
@@ -111,7 +112,7 @@ export function PhysicsLogoPile({
     };
   }, [initialSlots]);
 
-  // Mounts the new logos and flings them in, evicting the oldest ones past the limit.
+  // Mounts the new logos and flings them in, evicting those at the front of the list past the limit.
   function launch(sim: LogoPileSimulation, newSlots: PileSlot[]) {
     const side: "left" | "right" = Math.random() < 0.5 ? "left" : "right";
     const next = [...slotsRef.current, ...newSlots].slice(

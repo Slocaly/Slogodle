@@ -94,13 +94,13 @@ describe("PhysicsLogoPile", () => {
       render(
         <PhysicsLogoPile
           bank={[logo]}
-          foundLogos={[{ count: 40, dayIndex: 0, logo }]}
+          foundLogos={[{ count: 50, dayIndex: 0, logo }]}
           logo={logo}
         />,
       ),
     );
 
-    expect(view.container.querySelectorAll("img")).toHaveLength(23);
+    expect(view.container.querySelectorAll("img")).toHaveLength(31);
     vi.unstubAllGlobals();
   });
 });

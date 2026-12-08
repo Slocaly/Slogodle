@@ -65,6 +65,7 @@
     "drizzle-kit": "^0.31.10",
     "happy-dom": "^21.0.4",
     "react-email": "^6.9.3",
+    "sharp": "^0.35.4",
     "svgo": "^4.0.2",
     "typescript": "^5.9.3",
     "vite": "^8.2.1",

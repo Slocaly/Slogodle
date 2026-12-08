@@ -85,7 +85,7 @@ export const LOGOS: Logo[] = [
     funFact:
       "Nike's Swoosh logo was designed in 1971 by Portland State University student Carolyn Davidson, who was paid $35.",
     icon: "/logos/nike.svg",
-    aspect: 1,
+    aspect: 2.777,
     gitLink: null,
   },
   {
@@ -97,7 +97,7 @@ export const LOGOS: Logo[] = [
     funFact:
       "Ferrari's prancing horse emblem was the badge of Italian WWI fighter ace Francesco Baracca, whose mother suggested Enzo Ferrari use it for good luck.",
     icon: "/logos/ferrari.svg",
-    aspect: 1,
+    aspect: 0.74,
     gitLink: null,
   },
   {

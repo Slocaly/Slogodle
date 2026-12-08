@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// Syncs a local logo catalog to the cloud: uploads any missing
+// Syncs a local logo catalog to the cloud: uploads any missing or changed
 // SVGs to R2 and upserts any missing/changed rows into the D1 logo_metadata
-// table. Safe to re-run — existing R2 objects are left alone, and D1 rows
+// table. Safe to re-run — unchanged R2 objects are left alone, and D1 rows
 // are only written when they don't exist yet or their fields differ.
+// A changed SVG is uploaded under a new key, because logos are served as
+// immutable (src/server.ts). The old object stays in the bucket.
+// Nothing is synced if any SVG of the catalog has a white background.
 //
 // The catalog follows the VARIANT env var (default `tech`):
 //   tech  → @slogodle/logos       + public/logos                 → bucket `logos`
@@ -12,7 +15,7 @@
 // Usage: pnpm --filter web run sync-logos         (tech)
 //        pnpm --filter web run sync-logos:brand   (brand). Both load apps/web/.env
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +28,7 @@ import { LOGOS as BRAND_LOGOS } from "@slogodle/brand-logos";
 import { LOGOS as TECH_LOGOS } from "@slogodle/logos";
 import type { Logo } from "@slogodle/logos";
 import { optimize } from "svgo";
+import { hasWhiteBackground } from "./white-background.ts";
 
 const __dirname = import.meta.dirname;
 
@@ -118,10 +122,13 @@ interface LogoMetadataRow {
   aspect: number | null;
 }
 
-async function objectExistsInR2(key: string): Promise<boolean> {
+// The ETag of a single-part upload is the quoted MD5 of its content.
+async function getR2ETag(key: string): Promise<string | undefined> {
   try {
-    await r2Client.send(new HeadObjectCommand({ Bucket: r2Bucket, Key: key }));
-    return true;
+    const head = await r2Client.send(
+      new HeadObjectCommand({ Bucket: r2Bucket, Key: key }),
+    );
+    return head.ETag;
   } catch (error) {
     if (
       error instanceof Error &&
@@ -129,11 +136,15 @@ async function objectExistsInR2(key: string): Promise<boolean> {
       (error as { $metadata?: { httpStatusCode?: number } }).$metadata
         ?.httpStatusCode === 404
     ) {
-      return false;
+      return undefined;
     }
-    if (error instanceof Error && error.name === "NotFound") return false;
+    if (error instanceof Error && error.name === "NotFound") return undefined;
     throw error;
   }
+}
+
+function toETag(body: string): string {
+  return `"${createHash("md5").update(body).digest("hex")}"`;
 }
 
 // Public-facing R2 keys are random so the SVG's filename never gives away
@@ -142,42 +153,28 @@ function generateR2Key(): string {
   return `${randomBytes(8).toString("hex")}.svg`;
 }
 
+// preset-default keeps the viewBox, which logos need to scale to any size.
 function optimizeSvg(svg: string): string {
-  const result = optimize(svg, {
-    multipass: true,
-    plugins: [
-      {
-        name: "preset-default",
-        params: {
-          overrides: {
-            // Logos are rendered at arbitrary sizes; keep viewBox so scaling still works.
-            removeViewBox: false,
-          },
-        },
-      },
-    ],
-  });
-  return result.data;
+  return optimize(svg, { multipass: true, plugins: ["preset-default"] }).data;
 }
 
-async function uploadToR2(
-  key: string,
-  filePath: string,
-): Promise<{ originalBytes: number; optimizedBytes: number }> {
-  const original = readFileSync(filePath, "utf8");
-  const optimized = optimizeSvg(original);
+async function uploadToR2(key: string, svg: string): Promise<void> {
   await r2Client.send(
     new PutObjectCommand({
-      Body: optimized,
+      Body: svg,
       Bucket: r2Bucket,
       ContentType: "image/svg+xml",
       Key: key,
     }),
   );
-  return {
-    optimizedBytes: Buffer.byteLength(optimized, "utf-8"),
-    originalBytes: Buffer.byteLength(original, "utf-8"),
-  };
+}
+
+// Updates the row in place: progress.logo_id and day_order must survive.
+async function replaceR2Key(oldKey: string, newKey: string): Promise<void> {
+  await d1Query(
+    "UPDATE logo_metadata SET r2_key = ?, updated_at = CURRENT_TIMESTAMP WHERE brand = ? AND r2_key = ?",
+    [newKey, brandId, oldKey],
+  );
 }
 
 function metadataMatches(existing: LogoMetadataRow, logo: Logo): boolean {
@@ -220,7 +217,25 @@ async function upsertMetadata(r2Key: string, logo: Logo): Promise<void> {
   );
 }
 
+// Runs on the whole catalog before any upload, so a bad file stops the sync
+// without leaving it half done.
+async function assertNoWhiteBackground(): Promise<void> {
+  const offenders: string[] = [];
+  for (const logo of LOGOS) {
+    const file = basename(logo.icon);
+    const svg = optimizeSvg(readFileSync(join(logosDir, file), "utf8"));
+    if (await hasWhiteBackground(svg)) offenders.push(file);
+  }
+  if (offenders.length > 0) {
+    throw new Error(
+      `White background in ${offenders.join(", ")} (${logosDir}). Remove it from the SVG, then run the sync again.`,
+    );
+  }
+}
+
 async function main() {
+  await assertNoWhiteBackground();
+
   console.log(
     `Syncing ${LOGOS.length} ${brandId} logos to bucket ${r2Bucket}…`,
   );
@@ -232,6 +247,7 @@ async function main() {
   const existingByName = new Map(existingRows.map((row) => [row.name, row]));
 
   let uploaded = 0;
+  let replaced = 0;
   let uploadSkipped = 0;
   let inserted = 0;
   let updated = 0;
@@ -241,23 +257,35 @@ async function main() {
 
   for (const logo of LOGOS) {
     const existing = existingByName.get(logo.name);
-    const r2Key = existing?.r2_key ?? generateR2Key();
-    const localFile = join(logosDir, basename(logo.icon));
+    const file = basename(logo.icon);
+    const original = readFileSync(join(logosDir, file), "utf8");
+    const optimized = optimizeSvg(original);
 
-    if (await objectExistsInR2(r2Key)) {
+    let r2Key = existing?.r2_key ?? generateR2Key();
+    const remoteETag = await getR2ETag(r2Key);
+
+    if (remoteETag === toETag(optimized)) {
       uploadSkipped++;
     } else {
-      const { originalBytes, optimizedBytes } = await uploadToR2(
-        r2Key,
-        localFile,
-      );
+      const previousKey = remoteETag === undefined ? undefined : r2Key;
+      if (previousKey) r2Key = generateR2Key();
+
+      await uploadToR2(r2Key, optimized);
+      const originalBytes = Buffer.byteLength(original, "utf-8");
+      const optimizedBytes = Buffer.byteLength(optimized, "utf-8");
       uploaded++;
       originalBytesTotal += originalBytes;
       optimizedBytesTotal += optimizedBytes;
       const savedPct = (100 * (1 - optimizedBytes / originalBytes)).toFixed(0);
       console.log(
-        `  uploaded ${basename(logo.icon)} → ${r2Key} (${originalBytes}B → ${optimizedBytes}B, -${savedPct}%)`,
+        `  uploaded ${file} → ${r2Key} (${originalBytes}B → ${optimizedBytes}B, -${savedPct}%)`,
       );
+
+      if (existing && previousKey) {
+        await replaceR2Key(previousKey, r2Key);
+        replaced++;
+        console.log(`  replaced ${previousKey} with ${r2Key} for ${logo.name}`);
+      }
     }
 
     if (!existing) {
@@ -274,7 +302,9 @@ async function main() {
   }
 
   console.log("\nDone.");
-  console.log(`R2: ${uploaded} uploaded, ${uploadSkipped} already present.`);
+  console.log(
+    `R2: ${uploaded} uploaded (${replaced} replacing a changed file), ${uploadSkipped} unchanged.`,
+  );
   if (uploaded > 0) {
     const savedPct = (
       100 *

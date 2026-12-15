@@ -88,19 +88,20 @@ describe("PhysicsLogoPile", () => {
   it("caps the logos on a small screen", async () => {
     vi.stubGlobal("innerWidth", 390);
     vi.stubGlobal("innerHeight", 844);
+    vi.stubGlobal("navigator", { hardwareConcurrency: 4 });
     const { PhysicsLogoPile } = await import("../PhysicsLogoPile");
 
     const view = await act(() =>
       render(
         <PhysicsLogoPile
           bank={[logo]}
-          foundLogos={[{ count: 50, dayIndex: 0, logo }]}
+          foundLogos={[{ count: 80, dayIndex: 0, logo }]}
           logo={logo}
         />,
       ),
     );
 
-    expect(view.container.querySelectorAll("img")).toHaveLength(31);
+    expect(view.container.querySelectorAll("img")).toHaveLength(53);
     vi.unstubAllGlobals();
   });
 });

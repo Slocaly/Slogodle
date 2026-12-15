@@ -6,7 +6,7 @@ import type { Logo } from "@slogodle/logos";
 import { brand } from "../brands";
 import { createLogoPileSimulation } from "../lib/physicsLogoPile";
 import type { LogoPileSimulation } from "../lib/physicsLogoPile";
-import { pickRandom, pileLimit } from "../lib/pileLimit";
+import { deviceFactor, pickRandom, pileLimit } from "../lib/pileLimit";
 import { createTiltGravity } from "../lib/tiltGravity";
 import { getStickerIconSrc } from "../lib/stickerIcons";
 import styles from "./PhysicsLogoPile.module.css";
@@ -69,7 +69,7 @@ export function PhysicsLogoPile({
           slotKey: `found-${entry.dayIndex}#${i}`,
         })),
       ),
-      pileLimit(window.innerWidth, window.innerHeight),
+      pileLimit(window.innerWidth, window.innerHeight, deviceFactor()),
     ),
   );
   const [slots, setSlots] = useState(initialSlots);
@@ -116,7 +116,7 @@ export function PhysicsLogoPile({
   function launch(sim: LogoPileSimulation, newSlots: PileSlot[]) {
     const side: "left" | "right" = Math.random() < 0.5 ? "left" : "right";
     const next = [...slotsRef.current, ...newSlots].slice(
-      -pileLimit(window.innerWidth, window.innerHeight),
+      -pileLimit(window.innerWidth, window.innerHeight, deviceFactor()),
     );
     slotsRef.current = next;
     sim.removeAllExcept(next.map((s) => s.slotKey));

@@ -265,9 +265,11 @@ export function SpeedGame({
     if (!result || dayIndex === undefined) return;
     playBubble();
     const wrong = result.wrongCount;
+    const misses = guessLog.reduce((sum, list) => sum + list.length - 1, 0)
     const text =
       `⚡ ${brand.name} Speed #${dayIndex + 1}\n` +
       `⏱ ${formatTime(result.scoreMs)} (${formatTime(result.durationMs)} + ${wrong} wrong)\n\n` +
+      `❌ ${misses} passes` +
       `Beat my time 👇\n` +
       `${window.location.origin}/speed`;
     try {

@@ -162,3 +162,16 @@ export function checkSpeedGuesses(
   }
   return { misses, passCount };
 }
+
+/**
+ * One emoji per logo, in series order: 🟩 found first try, 🟨 found after
+ * some misses, ⏭️ passed. Misses are summed on a separate line by the caller.
+ */
+export function speedShareGrid(guessLog: string[][]): string {
+  return guessLog
+    .map((list) => {
+      if (list.at(-1) === SPEED_PASS) return "⏭️";
+      return list.length > 1 ? "🟨" : "🟩";
+    })
+    .join("");
+}

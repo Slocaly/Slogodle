@@ -1,4 +1,4 @@
 # Last episode rendered per series (updated by render-all.mts)
-multiple-choice 25
-name-choice 25
-guess 25
+multiple-choice 29
+name-choice 28
+guess 28

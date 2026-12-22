@@ -10,6 +10,7 @@ import {
   isCorrectSpeedGuess,
   normalizeAnswer,
   randomSpeedLogos,
+  speedShareGrid,
   shuffle,
   speedScore,
 } from "./speed";
@@ -137,5 +138,13 @@ describe("checkSpeedGuesses", () => {
     expect(
       checkSpeedGuesses(logos, [["a".repeat(101), "react"], ["vue"]]),
     ).toBeNull();
+  });
+});
+
+describe("speedShareGrid", () => {
+  it("marks clean finds, finds after misses and passes", () => {
+    expect(
+      speedShareGrid([["a"], ["x", "b"], ["x", SPEED_PASS], [SPEED_PASS]]),
+    ).toBe("🟩🟨⏭️⏭️");
   });
 });

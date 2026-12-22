@@ -471,7 +471,7 @@ describe("SpeedGame", () => {
 
       expect(await screen.findByRole("status")).toHaveTextContent("Copied!");
       expect(await navigator.clipboard.readText()).toBe(
-        `⚡ Slogodle Speed #5\n⏱ 00:01.0 (00:00.0 + 1 wrong)\n\nBeat my time 👇\n${window.location.origin}/speed`,
+        `⚡ Slogodle Speed #5\n⏱ 00:01.0 (00:00.0 + 1 wrong)\n\n🟨🟩🟩\n🟩 3 found · 🟥 1 wrong · ⏭️ 0 passed\n\nBeat my time 👇\n${window.location.origin}/speed`,
       );
       expect(playBubble).toHaveBeenCalledOnce();
     });

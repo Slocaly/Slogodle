@@ -11,6 +11,7 @@ import {
   SPEED_MISS_PENALTY_MS,
   SPEED_PASS,
   SPEED_PASS_PENALTY_MS,
+  speedShareGrid,
   formatTime,
   isCorrectSpeedGuess,
   shuffle,
@@ -265,9 +266,12 @@ export function SpeedGame({
     if (!result || dayIndex === undefined) return;
     playBubble();
     const wrong = result.wrongCount;
+    const found = logos.length - passCount;
     const text =
       `⚡ ${brand.name} Speed #${dayIndex + 1}\n` +
       `⏱ ${formatTime(result.scoreMs)} (${formatTime(result.durationMs)} + ${wrong} wrong)\n\n` +
+      `${speedShareGrid(guessLog)}\n` +
+      `🟩 ${found} found · 🟥 ${wrong} wrong · ⏭️ ${passCount} passed\n\n` +
       `Beat my time 👇\n` +
       `${window.location.origin}/speed`;
     try {

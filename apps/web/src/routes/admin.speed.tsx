@@ -4,6 +4,8 @@ import { SpeedGame } from "../components/SpeedGame";
 import { useSoundSettings } from "../hooks/useSoundSettings";
 import { useSoundEffects } from "../hooks/useSoundEffects";
 import { useGameLogosQuery } from "../hooks/useGameLogosQuery";
+import { dayIndexFor } from "../lib/game-logic";
+import { now } from "../lib/clock";
 import { SPEED_ROUND_SIZE, randomSpeedLogos } from "../lib/speed";
 import { m } from "../paraglide/messages.js";
 
@@ -37,6 +39,7 @@ function AdminSpeedPage() {
       playBubble={playBubble}
       playWrongGuess={playWrongGuess}
       soundEnabled={soundEnabled}
+      dayIndex={dayIndexFor(now())}
       onRestart={() => setRound((r) => r + 1)}
     />
   );

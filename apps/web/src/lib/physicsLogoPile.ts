@@ -209,8 +209,8 @@ export function createLogoPileSimulation(
   const runner = Matter.Runner.create();
   Matter.Runner.run(runner, engine);
 
-  // A one-shot radial impulse on click/tap — everything nearby gets flung outward
-  // at once, on top of whatever velocity it already had.
+  // A one-shot radial impulse on click/tap — everything nearby in the half-disc above
+  // the click gets flung outward at once, on top of whatever velocity it already had.
   function handlePointerDown(event: PointerEvent) {
     const rect = container.getBoundingClientRect();
     const cx = event.clientX - rect.left;
@@ -223,6 +223,9 @@ export function createLogoPileSimulation(
     for (const { body } of pileBodies) {
       const dx = body.position.x - cx;
       const dy = body.position.y - cy;
+      // Half-disc only: logos below the click are untouched, so nothing gets
+      // pushed down into the footer.
+      if (dy > 0) continue;
       const dist = Math.hypot(dx, dy) || 1;
       if (dist > EXPLOSION_RADIUS) continue;
       const impulse = (1 - dist / EXPLOSION_RADIUS) * strength;
